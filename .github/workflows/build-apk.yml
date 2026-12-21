@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -118,21 +118,32 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/MOBIDIVE-release.apk
           sha256sum app/build/outputs/apk/release/MOBIDIVE-release.apk > app/build/outputs/apk/release/MOBIDIVE-release.apk.sha256
 
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MOBIDIVE-debug-apk
-          path: |
-            app/build/outputs/apk/debug/MOBIDIVE-debug.apk
-            app/build/outputs/apk/debug/MOBIDIVE-debug.apk.sha256
-
-      - name: Upload Release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MOBIDIVE-release-apk
-          path: |
-            app/build/outputs/apk/release/MOBIDIVE-release.apk
-            app/build/outputs/apk/release/MOBIDIVE-release.apk.sha256
+      - name: Publish APKs to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION_NAME="$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' app/build.gradle.kts | head -n 1 | cut -d'"' -f2 || true)"
+          VERSION_NAME="${VERSION_NAME:-0.1.0}"
+          TAG="v${VERSION_NAME}-build.${GITHUB_RUN_NUMBER}"
+          TITLE="MOBIDIVE v${VERSION_NAME} (#${GITHUB_RUN_NUMBER})"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              app/build/outputs/apk/release/MOBIDIVE-release.apk \
+              app/build/outputs/apk/release/MOBIDIVE-release.apk.sha256 \
+              app/build/outputs/apk/debug/MOBIDIVE-debug.apk \
+              app/build/outputs/apk/debug/MOBIDIVE-debug.apk.sha256 \
+              --clobber
+          else
+            gh release create "$TAG" \
+              app/build/outputs/apk/release/MOBIDIVE-release.apk \
+              app/build/outputs/apk/release/MOBIDIVE-release.apk.sha256 \
+              app/build/outputs/apk/debug/MOBIDIVE-debug.apk \
+              app/build/outputs/apk/debug/MOBIDIVE-debug.apk.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "$TITLE" \
+              --notes "Direct APK downloads (Signed Release and Debug) with SHA-256 checksums." \
+              --latest
+          fi
 
       - name: Clean up sensitive files
         if: always()
