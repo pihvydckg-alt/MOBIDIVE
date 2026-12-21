@@ -1,0 +1,6 @@
+{
+  "name": "MOBIDIVE",
+  "description": "MOBIDIVE — a voice-powered Android assistant connected to OpenAI Skydive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

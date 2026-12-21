@@ -1,0 +1,6 @@
+{
+  "firestore": {
+    "database": "ai-studio-android-coderuna-8208d12b-3914-4c53-9501-db4ecf071458",
+    "rules": "firestore.rules"
+  }
+}

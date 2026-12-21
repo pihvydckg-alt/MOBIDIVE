@@ -1,0 +1,1 @@
+MOBIDIVE now builds reproducibly without the Android NDK. App behavior is unchanged.
