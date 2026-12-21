@@ -24,6 +24,7 @@
 -keepattributes *Annotation*
 -keep class org.webrtc.** { *; }
 -keep class org.jni_zero.** { *; }
+-dontwarn org.jni_zero.JniZeroJni
 -keepclassmembers class * {
     @org.webrtc.CalledByNative <methods>;
 }

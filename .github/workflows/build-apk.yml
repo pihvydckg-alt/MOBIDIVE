@@ -1,4 +1,4 @@
-name: Build MOBIDIVE Release APK
+name: Build APK
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Release APK
+    name: Build Release & Debug APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -59,13 +59,33 @@ jobs:
               printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
               echo "Wrote app/google-services.json from GOOGLE_SERVICES_JSON secret (raw JSON)."
             else
-              printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
+              printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
               echo "Decoded app/google-services.json from GOOGLE_SERVICES_JSON secret (Base64)."
             fi
           elif [ -f app/google-services.json ]; then
             echo "Using repository app/google-services.json."
           else
             echo "::warning::GOOGLE_SERVICES_JSON secret not set and app/google-services.json missing."
+          fi
+
+      - name: Ensure debug.keystore exists
+        run: |
+          if [ -f debug.keystore ]; then
+            echo "Using existing debug.keystore."
+          elif [ -f debug.keystore.base64 ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64."
+          else
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            echo "Generated fallback debug.keystore."
           fi
 
       - name: Decode Release Keystore from secrets
@@ -81,6 +101,9 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
           echo "Release keystore decoded successfully."
 
+      - name: Build Debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
       - name: Build Signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
@@ -88,10 +111,20 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
-      - name: Rename Release APK and generate SHA-256
+      - name: Rename APKs and generate SHA-256
         run: |
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MOBIDIVE-debug.apk
+          sha256sum app/build/outputs/apk/debug/MOBIDIVE-debug.apk > app/build/outputs/apk/debug/MOBIDIVE-debug.apk.sha256
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/MOBIDIVE-release.apk
           sha256sum app/build/outputs/apk/release/MOBIDIVE-release.apk > app/build/outputs/apk/release/MOBIDIVE-release.apk.sha256
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MOBIDIVE-debug-apk
+          path: |
+            app/build/outputs/apk/debug/MOBIDIVE-debug.apk
+            app/build/outputs/apk/debug/MOBIDIVE-debug.apk.sha256
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
