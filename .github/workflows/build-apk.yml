@@ -1,26 +1,16 @@
-name: Build MOBIDIVE APK
+name: Build MOBIDIVE Release APK
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
-    inputs:
-      build_type:
-        description: 'APK build type'
-        required: true
-        default: 'release'
-        type: choice
-        options:
-          - release
-          - debug
-          - both
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build APK
+    name: Build Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -36,8 +26,26 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK and accept licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f -executable 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Could not find sdkmanager in $SDK_ROOT"
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "build-tools;36.0.0" || true
+          "$SDKMANAGER" --install "build-tools;37.0.0" || true
+          "$SDKMANAGER" --install "platforms;android-37" || "$SDKMANAGER" --install "platforms;android-37.0" || true
 
       - name: Make gradlew executable
         run: chmod +x ./gradlew
@@ -60,70 +68,32 @@ jobs:
             echo "::warning::GOOGLE_SERVICES_JSON secret not set and app/google-services.json missing."
           fi
 
-      - name: Ensure debug.keystore exists
-        run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-              echo "Decoded debug.keystore from debug.keystore.base64."
-            else
-              keytool -genkeypair -v -keystore debug.keystore -storepass android \
-                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
-                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            fi
-          fi
-
-      - name: Decode Release Keystore (from secret if provided)
-        id: keystore
+      - name: Decode Release Keystore from secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Release keystore ready."
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release keystore secrets missing; skipping signed release build."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required GitHub Secrets: KEYSTORE_BASE64, STORE_PASSWORD, or KEY_PASSWORD."
+            exit 1
           fi
-
-      - name: Build Debug APK
-        if: ${{ github.event.inputs.build_type == 'debug' || github.event.inputs.build_type == 'both' || steps.keystore.outputs.ready != 'true' }}
-        run: ./gradlew :app:assembleDebug --stacktrace
-
-      - name: Rename Debug APK
-        if: ${{ github.event.inputs.build_type == 'debug' || github.event.inputs.build_type == 'both' || steps.keystore.outputs.ready != 'true' }}
-        run: |
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/MOBIDIVE-debug.apk
-          sha256sum app/build/outputs/apk/debug/MOBIDIVE-debug.apk > app/build/outputs/apk/debug/MOBIDIVE-debug.apk.sha256
-
-      - name: Upload Debug APK
-        if: ${{ github.event.inputs.build_type == 'debug' || github.event.inputs.build_type == 'both' || steps.keystore.outputs.ready != 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: MOBIDIVE-debug-apk
-          path: |
-            app/build/outputs/apk/debug/MOBIDIVE-debug.apk
-            app/build/outputs/apk/debug/MOBIDIVE-debug.apk.sha256
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "${{ github.workspace }}/my-upload-key.jks"
+          echo "Release keystore decoded successfully."
 
       - name: Build Signed Release APK
-        if: ${{ (github.event.inputs.build_type == 'release' || github.event.inputs.build_type == 'both' || github.event_name == 'push') && steps.keystore.outputs.ready == 'true' }}
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --stacktrace
 
-      - name: Rename Release APK & Generate SHA-256
-        if: ${{ (github.event.inputs.build_type == 'release' || github.event.inputs.build_type == 'both' || github.event_name == 'push') && steps.keystore.outputs.ready == 'true' }}
+      - name: Rename Release APK and generate SHA-256
         run: |
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/MOBIDIVE-release.apk
           sha256sum app/build/outputs/apk/release/MOBIDIVE-release.apk > app/build/outputs/apk/release/MOBIDIVE-release.apk.sha256
 
       - name: Upload Release APK
-        if: ${{ (github.event.inputs.build_type == 'release' || github.event.inputs.build_type == 'both' || github.event_name == 'push') && steps.keystore.outputs.ready == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: MOBIDIVE-release-apk
