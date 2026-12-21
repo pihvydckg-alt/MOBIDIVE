@@ -217,7 +217,7 @@ class SkydiveForeground : android.app.Service() {
             }.onFailure { Log.w("MOBIDIVE", "Could not return to MOBIDIVE") }
         } else MainActivity.update(reason.orEmpty())
         val message = reason ?: "Session ended"
-        if (reason != null && !pillShown && !accessDenied) Toast.makeText(this, reason, Toast.LENGTH_SHORT).show()
+        if (reason != null && !pillShown && !accessDenied) Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
         Log.i("MOBIDIVE", "$message · $count usable frames · peak $peak in one second")
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
             Page.ACCESS -> SetupView(this, true, ::goBack, ::enableAccess, ::skip)
             Page.HOME -> HomeView(this, {
                 if (live) SkydiveForeground.active?.end() else startVoice()
-            }, ::options) { browse(Uri.parse("https://discord.gg/qYBbGmwBhr")) }
+            }, ::options)
         }
         pages.addView(screen, MATCH_PARENT, MATCH_PARENT)
         if (intro != null) {
@@ -239,13 +239,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun browse(uri: Uri) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "A web browser is required.", Toast.LENGTH_LONG).show()
-        }
-    }
 
     private fun openSignIn(uri: Uri): Boolean {
         val browser = CustomTabsClient.getPackageName(this, null)

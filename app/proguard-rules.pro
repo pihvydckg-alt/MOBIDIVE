@@ -19,3 +19,20 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Keep WebRTC and JNI Zero classes and native callbacks in minified release builds.
+-keepattributes *Annotation*
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
+-keepclassmembers class * {
+    @org.webrtc.CalledByNative <methods>;
+}
+-keepclassmembers class * {
+    @org.webrtc.CalledByNativeUnchecked <methods>;
+}
+-keepclassmembers class * {
+    @org.jni_zero.CalledByNative <methods>;
+}
+-keepclassmembers class * {
+    @org.jni_zero.CalledByNativeUnchecked <methods>;
+}

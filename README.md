@@ -6,8 +6,6 @@ MOBIDIVE requires access to OpenAI’s Skydive, which is currently available to 
 
 The same APK works on 32-bit and 64-bit ARM phones running **Android 13 or later**.
 
-[![Discord](https://img.shields.io/discord/1544483755685585028?label=Discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/qYBbGmwBhr)
-
 https://github.com/user-attachments/assets/b813320c-8d24-4f45-96f4-c1636f3f0c61
 
 ## How to use
